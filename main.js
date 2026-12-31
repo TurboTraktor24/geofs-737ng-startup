@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoFS 737NG Overhead Panel
 // @namespace    https://github.com/TurboTraktor24/geofs-737ng-startup
-// @version      0.4.0
+// @version      1.1.0
 // @description  Image-based 737 NG overhead panel: cold & dark startup and shutdown
 // @match        https://www.geo-fs.com/geofs.php*
 // @match        https://geo-fs.com/geofs.php*
@@ -78,6 +78,23 @@
     const [head, secs, text] = str.split('~');
     const [img, action] = head.split('>');
     return { img, action, secs: Number(secs) || 0, text: text || '' };
+  }
+
+  // ---------- Engines (0 = left, 1 = right) ----------
+  const ENGINE_EVENTS = { G14: ['startEngines', 1], G18: ['startEngines', 0], S05a: ['stopEngines', 0], S05b: ['stopEngines', 1] };
+
+  const aircraft = () => window.geofs?.aircraft?.instance;
+
+  // Engines are never stopped unless the aircraft is on the ground
+  function engine(command, i) {
+    const a = aircraft();
+    if (!a || (command === 'stopEngines' && !a.groundContact)) return;
+    try {
+      a[command](i);
+      console.log('[737]', command, i ?? 'all');
+    } catch (error) {
+      console.error('[737]', command, error);
+    }
   }
 
   // ---------- Checklist: [text, image where the item is complete] ----------
@@ -164,7 +181,7 @@
   win.innerHTML = `
     <aside>
       <div style="display:flex;justify-content:space-between;align-items:start">
-        <div><h1>737 NG STARTUP</h1><small>v1.0</small></div><button data-a="close">✕</button></div>
+        <div><h1>737 NG STARTUP</h1><small>v1.1</small></div><button data-a="close">✕</button></div>
       <button data-a="panel">CLOSE 737 OVERHEAD</button>
       <div class="tabs"><button data-tab="list" class="on">CHECKLIST</button><button data-tab="ground">GROUND</button><button data-tab="settings">SETTINGS</button></div>
       <div class="page" data-page="list"></div>
@@ -226,6 +243,8 @@
     img.src = url(step.img);
     steps.slice(index + 1, index + 4).forEach((s) => { new Image().src = url(s.img); });
 
+    if (ENGINE_EVENTS[step.img]) engine(...ENGINE_EVENTS[step.img]);
+
     locked = step.secs > 0;
     status.textContent = step.text;
     if (step.action === 'connect' || step.action === 'disconnect') {
@@ -276,6 +295,7 @@
     route = chosen;
     steps = (route === 'apu' ? APU_START : EXT_START).concat(ENGINES).map(parse);
     index = 0;
+    engine('stopEngines'); // cold & dark (only on the ground)
     show();
   }
 
