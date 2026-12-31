@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoFS 737NG Overhead Panel
 // @namespace    https://github.com/TurboTraktor24/geofs-737ng-startup
-// @version      0.1.0
+// @version      0.2.0
 // @description  Image-based 737 NG overhead panel: cold & dark startup and shutdown
 // @match        https://www.geo-fs.com/geofs.php*
 // @match        https://geo-fs.com/geofs.php*
@@ -85,8 +85,8 @@
   // ---------- Window ----------
   const style = document.createElement('style');
   style.textContent = `
-    #b737-open{position:fixed;left:10px;bottom:60px;z-index:100000;padding:8px 12px;cursor:pointer}
-    #b737{position:fixed;left:50%;top:60px;transform:translateX(-50%);width:min(900px,95vw);z-index:100001;
+    #b737-open.floating{position:fixed;left:10px;bottom:60px;z-index:100000;padding:8px 12px;cursor:pointer}
+    #b737{position:fixed;left:50%;top:10px;transform:translateX(-50%);width:min(1500px,96vw,calc((100vh - 140px) * 1.7));z-index:100001;
       background:#222;color:#fff;font:14px sans-serif;box-shadow:0 4px 20px #0008;user-select:none}
     #b737 .bar{display:flex;gap:8px;align-items:center;padding:6px;cursor:move}
     #b737 button{cursor:pointer;padding:4px 10px}
@@ -95,12 +95,14 @@
     #b737 .hit{position:absolute;width:5%;height:8.5%;transform:translate(-50%,-50%);cursor:pointer}
     #b737 .status{height:22px;line-height:22px;text-align:center;color:#ffb01a}
     #b737 .choice{position:absolute;inset:0;background:#000c;display:flex;gap:20px;align-items:center;justify-content:center}
-    #b737 [hidden]{display:none!important}`;
+    #b737 [hidden]{display:none!important}
+    #b737,#b737 *{cursor:default!important}`;
   document.head.appendChild(style);
 
   const openBtn = document.createElement('button');
   openBtn.id = 'b737-open';
   openBtn.textContent = '737 OVERHEAD';
+  openBtn.className = 'floating';
 
   const win = document.createElement('div');
   win.id = 'b737';
@@ -230,6 +232,16 @@
     addEventListener('mousemove', move);
     addEventListener('mouseup', up);
   };
+
+  // Move the button into the GeoFS bottom menu bar as soon as it exists
+  function placeButton() {
+    const bar = document.querySelector('.geofs-ui-bottom');
+    if (!bar || openBtn.parentNode === bar) return;
+    openBtn.className = 'mdl-button mdl-js-button geofs-f-standard-ui';
+    bar.appendChild(openBtn);
+  }
+  placeButton();
+  setInterval(placeButton, 2000);
 
   // Reset when the aircraft is changed (a page reload resets by itself)
   let aircraftId;
