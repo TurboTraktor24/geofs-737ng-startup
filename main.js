@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoFS 737NG Overhead Panel
 // @namespace    https://github.com/TurboTraktor24/geofs-737ng-startup
-// @version      1.4.0
+// @version      1.4.1
 // @description  Image-based 737 NG overhead panel: cold & dark startup and shutdown
 // @match        https://www.geo-fs.com/geofs.php*
 // @match        https://geo-fs.com/geofs.php*
@@ -10,6 +10,13 @@
 
 (function () {
   'use strict';
+
+  // Only one copy may run, even if the script is installed twice
+  if (window.b737Loaded || document.getElementById('b737-open')) {
+    console.warn('[737] The add-on is already running. Remove the extra copy in Tampermonkey.');
+    return;
+  }
+  window.b737Loaded = true;
 
   const BASE = 'https://raw.githubusercontent.com/TurboTraktor24/geofs-737ng-startup/main/webp/';
   const SHOW_HOTSPOTS = false; // true = show the clickable area (for testing)
@@ -269,7 +276,7 @@
   win.innerHTML = `
     <aside>
       <div style="display:flex;justify-content:space-between;align-items:start">
-        <div><h1>737 NG<br>FLIGHT DECK GUIDE</h1><small>v1.4</small></div><button data-a="close">✕</button></div>
+        <div><h1>737 NG<br>FLIGHT DECK GUIDE</h1><small>v1.4.1</small></div><button data-a="close">✕</button></div>
       <div class="tabs"><button data-tab="list" class="on">CHECKLIST</button><button data-tab="ground">GROUND</button><button data-tab="settings">SETTINGS</button></div>
       <div class="page" data-page="list"></div>
       <div class="page" data-page="ground" hidden>
