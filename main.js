@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoFS 737NG Overhead Panel
 // @namespace    https://github.com/TurboTraktor24/geofs-737ng-startup
-// @version      1.1.0
+// @version      1.4.0
 // @description  Image-based 737 NG overhead panel: cold & dark startup and shutdown
 // @match        https://www.geo-fs.com/geofs.php*
 // @match        https://geo-fs.com/geofs.php*
@@ -11,7 +11,7 @@
 (function () {
   'use strict';
 
-  const BASE = 'https://raw.githubusercontent.com/TurboTraktor24/geofs-737ng-startup/main/images/';
+  const BASE = 'https://raw.githubusercontent.com/TurboTraktor24/geofs-737ng-startup/main/webp/';
   const SHOW_HOTSPOTS = false; // true = show the clickable area (for testing)
 
   // Switch positions on the 1700 x 1000 images
@@ -55,8 +55,8 @@
 
   const ENGINES = [
     'G10>bleed1', 'G11a>apuBleed', 'G11b>bleed2', 'G11c>startR',
-    'G12 & G13>fuelR~6~ENGINE 2: WAIT FOR 25% N2…', 'G14~15', 'G15>startL',
-    'G16 & G17>fuelL~6~ENGINE 1: WAIT FOR 25% N2…', 'G18~15', 'G19>gen1',
+    'G12>fuelR~6~ENGINE 2: WAIT FOR 25% N2…', 'G14~15', 'G15>startL',
+    'G16>fuelL~6~ENGINE 1: WAIT FOR 25% N2…', 'G18~15', 'G19>gen1',
     'G20a>gen2', 'G20b>probeA', 'G21a>probeB', 'G21b>apuBleed', 'G22>lPack', 'G23a>rPack',
     'G23b>isol', 'G24>apu', 'G25>startL', 'G26a>startR', 'G26b>startL'
   ];
@@ -98,11 +98,11 @@
   }
 
   // ---------- Checklist: [text, image where the item is complete] ----------
-  const BEFORE = [['IRS L + R – NAV', 'G01b'], ['Emergency exit lights – ARMED', 'G02a'],
-    ['No smoking sign – AUTO', 'G02b'], ['Window heat – ON', 'G03d']];
-  const BOARDING = ['DURING BOARDING', [['IRS alignment – complete', 'G04'], ['Yaw damper – ON', 'G05']]];
-  const AIR = [['Isolation valve – OPEN', 'G10'], ['Bleeds (1, APU, 2) – ON', 'G11c']];
-  const HYD = [['ELEC hydraulic pumps – ON', 'G07b'], ['ENG hydraulic pumps – ON', 'G08b']];
+  const BEFORE = [['Navigation system (IRS) – NAV', 'G01b'], ['Emergency exit lights – ARMED', 'G02a'],
+    ['No smoking sign – AUTO', 'G02b'], ['Window heating – ON', 'G03d']];
+  const BOARDING = ['DURING BOARDING', [['Navigation system – finished aligning', 'G04'], ['Yaw damper – ON', 'G05']]];
+  const AIR = [['Air crossover (isolation valve) – OPEN', 'G10'], ['Air supply (bleeds 1, APU, 2) – ON', 'G11c']];
+  const HYD = [['Electric hydraulic pumps – ON', 'G07b'], ['Engine hydraulic pumps – ON', 'G08b']];
   const START = {
     apu: [['BEFORE BOARDING', [['Battery – ON', 'A01'], ['L AFT fuel pump – ON', 'A02'], ['APU – START', 'A04'],
       ['APU generators – ON', 'A06'], ...BEFORE]], BOARDING,
@@ -113,11 +113,11 @@
         ['APU – START', 'G08d'], ['APU generators – ON', 'G08f'], ['External power – DISCONNECT', 'G08g'], ...AIR]]]
   };
   const AFTER = [
-    ['ENGINE START', [['Engine 2 start switch – GRD', 'G12 & G13'], ['Fuel control R – IDLE', 'G14'],
-      ['Engine 2 – wait until running', 'G15'], ['Engine 1 start switch – GRD', 'G16 & G17'],
+    ['ENGINE START', [['Engine 2 start switch – GRD', 'G12'], ['Fuel control R – IDLE', 'G14'],
+      ['Engine 2 – wait until running', 'G15'], ['Engine 1 start switch – GRD', 'G16'],
       ['Fuel control L – IDLE', 'G18'], ['Engine 1 – wait until running', 'G19']]],
-    ['AFTER START', [['GEN 1 + 2 – ON', 'G20b'], ['Probe heat – ON', 'G21b'], ['APU bleed – OFF', 'G22'],
-      ['Packs – AUTO', 'G23b'], ['Isolation valve – CLOSE', 'G24'], ['APU – OFF', 'G25'], ['Engine start – CONT', 'G26b']]]
+    ['AFTER START', [['Engine generators (GEN 1 + 2) – ON', 'G20b'], ['Probe heat – ON', 'G21b'], ['APU bleed – OFF', 'G22'],
+      ['Air conditioning (packs) – AUTO', 'G23b'], ['Isolation valve – CLOSE', 'G24'], ['APU – OFF', 'G25'], ['Engine start – CONT', 'G26b']]]
   ];
   const DOWN = [
     ['BEFORE ARRIVAL', [['Engine start – OFF', 'S01b'], ['APU – START', 'S02b'], ['APU generators – ON', 'S03b']]],
@@ -131,42 +131,130 @@
 
   let route, steps, index, locked, timer, shutdownType;
 
+  // ---------- Beginner help: [name, where to find it, what it does] ----------
+  const HELP = {
+    bat: ['BAT (battery)', 'Top left corner, the left switch.', 'Gives the aircraft its first power so the panel wakes up.'],
+    yaw: ['YAW DAMPER', 'Top left, the middle switch under the YAW DAMPER light.', 'Stops the tail from swaying from side to side.'],
+    grd: ['GRD PWR (ground power)', 'Top left, the right switch under AVAIL.', 'Takes electricity from the ground cable.'],
+    irsL: ['Left IRS knob', 'Top, second column, the left white knob.', 'The navigation system. It needs time to find out where the aircraft is.'],
+    irsR: ['Right IRS knob', 'Top, second column, the right white knob.', 'The second navigation system.'],
+    gen1: ['GEN 1', 'Under BUS TRANS, the switch furthest LEFT.', 'Lets the left engine make electricity.'],
+    apuGenL: ['Left APU GEN', 'Under BUS TRANS, second switch from the left.', 'Connects the APU (a small engine in the tail) to the electrical system.'],
+    apuGenR: ['Right APU GEN', 'Under BUS TRANS, third switch from the left.', 'Connects the APU to the right side.'],
+    gen2: ['GEN 2', 'Under BUS TRANS, the switch furthest RIGHT.', 'Lets the right engine make electricity.'],
+    ctrL: ['Center tank pump L', 'Fuel area on the left, upper pair, left switch.', 'Pumps fuel from the middle tank.'],
+    ctrR: ['Center tank pump R', 'Fuel area on the left, upper pair, right switch.', 'Pumps fuel from the middle tank.'],
+    lAft: ['L AFT fuel pump', 'Bottom of the fuel area, first switch from the left.', 'Pumps fuel from the left wing. It also feeds the APU.'],
+    lFwd: ['L FWD fuel pump', 'Bottom of the fuel area, second switch from the left.', 'Pumps fuel from the left wing.'],
+    rFwd: ['R FWD fuel pump', 'Bottom of the fuel area, third switch from the left.', 'Pumps fuel from the right wing.'],
+    rAft: ['R AFT fuel pump', 'Bottom of the fuel area, fourth switch from the left.', 'Pumps fuel from the right wing.'],
+    eng1: ['ENG 1 hydraulic pump', 'Third column, the switch marked ENG 1.', 'Hydraulic pressure moves the flight controls, gear and brakes.'],
+    elec2: ['ELEC 2 hydraulic pump', 'Third column, the switch marked ELEC 2.', 'An electric hydraulic pump.'],
+    elec1: ['ELEC 1 hydraulic pump', 'Third column, the switch marked ELEC 1.', 'An electric hydraulic pump.'],
+    eng2: ['ENG 2 hydraulic pump', 'Third column, the switch marked ENG 2.', 'Hydraulic pressure from the right engine.'],
+    lSide: ['Left SIDE window heat', 'Top right, WINDOW HEAT, first switch.', 'Keeps the cockpit windows free from ice and fog.'],
+    lWin: ['Left FWD window heat', 'Top right, WINDOW HEAT, second switch.', 'Heats the left front window.'],
+    rWin: ['Right FWD window heat', 'Top right, WINDOW HEAT, third switch.', 'Heats the right front window.'],
+    rSide: ['Right SIDE window heat', 'Top right, WINDOW HEAT, fourth switch.', 'Heats the right side window.'],
+    probeA: ['PROBE HEAT A', 'Top right, under window heat, left switch.', 'Stops the speed sensors from freezing.'],
+    probeB: ['PROBE HEAT B', 'Top right, under window heat, right switch.', 'Heats the other set of sensors.'],
+    lPack: ['L PACK', 'Right column, the upper left switch.', 'Air conditioning. It must be off while the engines start.'],
+    rPack: ['R PACK', 'Right column, the upper right switch.', 'The second air conditioning unit.'],
+    isol: ['ISOLATION VALVE', 'Right column, the upper middle switch.', 'Lets air flow between the left and right side.'],
+    bleed1: ['Engine 1 bleed', 'Right column, bottom row, the switch marked 1.', 'Compressed air from the left engine.'],
+    apuBleed: ['APU BLEED', 'Right column, bottom row, in the middle.', 'Air from the APU. It is what spins the engines when they start.'],
+    bleed2: ['Engine 2 bleed', 'Right column, bottom row, the switch marked 2.', 'Compressed air from the right engine.'],
+    noSmoke: ['NO SMOKING sign', 'Bottom left corner.', 'Turns on the no smoking sign in the cabin.'],
+    belt: ['SEATBELT sign', 'Bottom left, to the right of NO SMOKING.', 'Tells the passengers to fasten their seatbelts.'],
+    apu: ['APU switch', 'Bottom row, under the text APU.', 'The APU is a small engine in the tail that gives power and air.'],
+    startL: ['Left ENGINE START knob', 'Bottom row, the left white knob.', 'Controls the starter and ignition of the left engine.'],
+    startR: ['Right ENGINE START knob', 'Bottom row, the right white knob.', 'Controls the starter and ignition of the right engine.'],
+    fuelL: ['FUEL CONTROL L', 'Bottom row, FUEL CONTROL, the left lever.', 'Gives fuel to the left engine or cuts it off.'],
+    fuelR: ['FUEL CONTROL R', 'Bottom row, FUEL CONTROL, the right lever.', 'Gives fuel to the right engine or cuts it off.'],
+    exit: ['EMERGENCY EXIT LIGHT', 'Bottom right corner.', 'ARMED means the lights come on by themselves if power is lost.']
+  };
+
+  // Which position the switch should be moved to
+  function target(a, img) {
+    const down = /^[SF]/.test(img) || img === 'G26b';
+    if (a === 'fuelL' || a === 'fuelR') return down ? 'CUTOFF' : 'IDLE';
+    if (a === 'isol') return ['G23b', 'F04g'].includes(img) ? 'CLOSE' : 'OPEN';
+    if (down) {
+      if (a === 'apu') return img === 'S01b' ? 'START' : 'OFF';
+      if (a.startsWith('apuGen')) return ['S02b', 'S03a'].includes(img) ? 'ON' : 'OFF';
+      if (a === 'apuBleed') return img === 'S03b' ? 'ON' : 'OFF';
+      return 'OFF';
+    }
+    if (a === 'apu') return img === 'G24' ? 'OFF' : 'START';
+    if (a === 'apuBleed' && img === 'G21b') return 'OFF';
+    if (a === 'irsL' || a === 'irsR') return 'NAV';
+    if (a === 'exit') return 'ARMED';
+    if (a === 'noSmoke' || a === 'lPack' || a === 'rPack') return 'AUTO';
+    if (a === 'startL' || a === 'startR') return ['G25', 'G26a'].includes(img) ? 'CONT' : 'GRD';
+    return 'ON';
+  }
+
+  // How to do one checklist row: every switch between the previous row and this one
+  function howTo(from, to) {
+    const lines = [];
+    steps.slice(from, to).forEach((step) => {
+      if (step.action === 'connect' || step.action === 'disconnect') {
+        lines.push(`Open the <b>GROUND</b> tab and press <b>${step.action.toUpperCase()} EXT PWR</b>.`);
+      } else if (HELP[step.action]) {
+        const [name, where, why] = HELP[step.action];
+        if (step.secs) lines.push('Wait until the panel is ready.');
+        lines.push(`<b>${name} → ${target(step.action, step.img)}</b><br>Where: ${where}<br><em>${why}</em>`);
+      } else if (step.secs) {
+        lines.push('Wait. This happens by itself.');
+      }
+    });
+    return lines.map((line) => `<p>${line}</p>`).join('') || '<p>Nothing to press.</p>';
+  }
+
+  const openInfo = new Set(); // rows where More info is open
+
   // ---------- Window ----------
   const style = document.createElement('style');
   style.textContent = `
     #b737-open.floating{position:fixed;left:10px;bottom:60px;z-index:100000;padding:8px 12px}
-    #b737{position:fixed;inset:8px auto 48px 8px;z-index:100001;display:flex;font:13px system-ui,sans-serif;
-      color:#e8edf2;user-select:none;border-radius:12px;overflow:hidden;box-shadow:0 10px 40px #000a}
-    #b737.wide{right:8px}
+    #b737{position:fixed;inset:8px 8px 48px auto;z-index:100001;display:flex;font:13px/1.4 Verdana,sans-serif;color:#1d2b45;user-select:none;border:3px solid #13294b;border-radius:3px;overflow:hidden;box-shadow:0 10px 40px #000a}
+    #b737.wide{left:8px}
     #b737[hidden],#b737 [hidden]{display:none!important}
-    #b737 button,#b737 select{font:inherit;color:inherit;background:#232c38;border:1px solid #384556;border-radius:8px;padding:8px 12px;cursor:pointer}
-    #b737 button:hover{background:#2e3a4a}
+    #b737 button,#b737 select{font:bold 11px Verdana,sans-serif;color:#13294b;background:#fff;border:2px solid #13294b;border-radius:0;padding:8px 10px;cursor:pointer}
+    #b737 button:hover{background:#ffe2a8}
     #b737 button:disabled{opacity:.35;cursor:default}
-    #b737 aside{width:300px;display:flex;flex-direction:column;background:#141a22;padding:14px;gap:10px;min-height:0}
-    #b737 h1{font-size:19px;margin:0;color:inherit;line-height:1.2}
-    #b737 small{color:#8a98a8}
-    #b737 .tabs{display:flex;gap:4px}
-    #b737 .tabs button{flex:1;padding:7px 0;font-size:11px;font-weight:700}
-    #b737 .tabs button.on{background:#2563eb;border-color:#2563eb}
+    #b737 aside{order:2;width:340px;display:flex;flex-direction:column;background:#f4efe2;padding:12px;gap:8px;min-height:0;border-left:6px solid #f29f05}
+    #b737 h1{font-size:17px;margin:0;color:#13294b;line-height:1.2}
+    #b737 small{color:#6b6657}
+    #b737 .tabs{display:flex;border-bottom:3px solid #13294b}
+    #b737 .tabs button{flex:1;padding:7px 0;border:0;background:transparent}
+    #b737 .tabs button.on{background:#13294b;color:#fff}
     #b737 .page{flex:1;overflow-y:auto;min-height:0}
-    #b737 h2{font-size:11px;color:#8a98a8;margin:14px 0 6px;letter-spacing:.08em}
-    #b737 li{list-style:none;display:flex;gap:8px;padding:5px 0}
-    #b737 li i{flex:0 0 15px;height:15px;border:1px solid #55657a;border-radius:4px;font-style:normal;font-size:11px;text-align:center;line-height:15px}
-    #b737 li.done{color:#74808e}
-    #b737 li.done i{background:#22a565;border-color:#22a565;color:#fff}
+    #b737 h2{font-size:11px;margin:14px 0 4px;color:#fff;background:#13294b;padding:3px 8px}
     #b737 ul{margin:0;padding:0}
+    #b737 li{list-style:none;display:flex;gap:8px;padding:5px 2px;border-bottom:1px dotted #b7ae96}
+    #b737 li i{flex:0 0 14px;height:14px;border:2px solid #13294b;font-style:normal;font-size:11px;line-height:14px;text-align:center}
+    #b737 li.done{color:#5d7a52}
+    #b737 li.done i{background:#5d7a52;border-color:#5d7a52;color:#fff}
     #b737 .page button,#b737 .page select{width:100%;margin-bottom:8px}
-    #b737 main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0b0f14;position:relative;min-width:0}
+    #b737 main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#13294b;position:relative;min-width:0}
     #b737 .view{position:relative;aspect-ratio:17/10;width:var(--size,96%);max-width:calc((100vh - 150px) * 1.7)}
     #b737 .view,#b737 .view *{cursor:default!important}
     #b737 img{width:100%;height:100%;display:block}
     #b737 .hit{position:absolute;width:5%;height:8.5%;transform:translate(-50%,-50%)}
-    #b737 .status{min-height:36px;line-height:36px;color:#ffb01a;font-weight:600}
+    #b737 .hit.flash{border:4px solid #ff2d92;border-radius:50%;animation:b737f .5s infinite alternate}
+    @keyframes b737f{to{opacity:.2}}
+    #b737 .status{min-height:36px;line-height:36px;color:#ffc34d;font-weight:bold}
     #b737 .status button{margin-left:10px;padding:2px 10px;line-height:22px}
-    #b737 .modal{position:absolute;inset:0;background:#000b;display:flex;align-items:center;justify-content:center}
-    #b737 .card{background:#1a212b;border-radius:12px;padding:24px;width:320px;display:flex;flex-direction:column;gap:14px}
-    #b737 .card .go{background:#2563eb;border-color:#2563eb;font-weight:700}
-    #b737 .close{position:absolute;top:8px;right:8px}`;
+    #b737 .modal{position:absolute;inset:0;background:#13294bd9;display:flex;align-items:center;justify-content:center}
+    #b737 .card{background:#f4efe2;border-top:8px solid #f29f05;padding:22px;width:320px;display:flex;flex-direction:column;gap:14px}`;
+  style.textContent += `
+    #b737 li{flex-wrap:wrap}
+    #b737 li span{flex:1}
+    #b737 .page li .more{width:auto;margin:0;padding:1px 6px;font-size:10px;align-self:flex-start}
+    #b737 .info{flex-basis:100%;background:#fff;color:#1d2b45;border-left:4px solid #f29f05;padding:2px 10px;margin:4px 0;font-size:12px}
+    #b737 .info p{margin:8px 0}
+    #b737 .info .showme{width:auto;background:#f29f05}`;
   document.head.appendChild(style);
 
   const openBtn = document.createElement('button');
@@ -181,8 +269,7 @@
   win.innerHTML = `
     <aside>
       <div style="display:flex;justify-content:space-between;align-items:start">
-        <div><h1>737 NG STARTUP</h1><small>v1.1</small></div><button data-a="close">✕</button></div>
-      <button data-a="panel">CLOSE 737 OVERHEAD</button>
+        <div><h1>737 NG<br>FLIGHT DECK GUIDE</h1><small>v1.4</small></div><button data-a="close">✕</button></div>
       <div class="tabs"><button data-tab="list" class="on">CHECKLIST</button><button data-tab="ground">GROUND</button><button data-tab="settings">SETTINGS</button></div>
       <div class="page" data-page="list"></div>
       <div class="page" data-page="ground" hidden>
@@ -204,7 +291,7 @@
   const img = $('img'), hit = $('.hit'), modal = $('.modal'), status = $('.status'), main = $('main');
   if (SHOW_HOTSPOTS) hit.style.outline = '2px solid red';
 
-  const url = (name) => BASE + encodeURIComponent(name) + '.png';
+  const url = (name) => BASE + encodeURIComponent(name) + '.webp';
   const at = (name) => steps.findIndex((s) => s.img === name || (route === 'ext' && s.img === name + '-E'));
   const reached = (name) => { const i = at(name); return i > -1 && index >= i; };
 
@@ -219,9 +306,34 @@
     if (route) groups = START[route].concat(AFTER);
     if (shutdownType) groups = groups.concat(DOWN, shutdownType === 'full' ? [SECURE] : []);
     const page = $('[data-page="list"]');
-    page.innerHTML = route ? groups.map(([title, items]) => `<h2>${title}</h2><ul>${items.map(([text, name]) =>
-      `<li class="${reached(name) ? 'done' : ''}"><i>${reached(name) ? '✓' : ''}</i>${text}</li>`).join('')}</ul>`).join('')
-      : '<p>Choose a start method to see the checklist.</p>';
+    const scroll = page.scrollTop;
+    let from = 0, current = null;
+    page.innerHTML = route ? groups.map(([title, items]) => `<h2>${title}</h2><ul>${items.map(([text, name]) => {
+      const done = reached(name), start = from, end = at(name);
+      if (end > -1) from = end;
+      const isCurrent = !done && !current;
+      if (isCurrent) current = name;
+      const open = openInfo.has(name);
+      return `<li class="${done ? 'done' : ''}"><i>${done ? '✓' : ''}</i><span>${text}</span>
+        <button class="more" data-info="${name}">${open ? 'Less' : 'More info'}</button>
+        ${open ? `<div class="info">${howTo(start, end)}${isCurrent && !locked ? '<button class="showme">SHOW ME</button>' : ''}</div>` : ''}</li>`;
+    }).join('')}</ul>`).join('') : '<p>Choose a start method to see the checklist.</p>';
+    page.scrollTop = scroll;
+
+    page.querySelectorAll('.more').forEach((b) => {
+      b.onclick = () => {
+        const name = b.dataset.info;
+        if (!openInfo.delete(name)) openInfo.add(name);
+        render();
+      };
+    });
+    const showBtn = page.querySelector('.showme');
+    if (showBtn) showBtn.onclick = () => {
+      const action = steps[index].action;
+      if (action === 'connect' || action === 'disconnect') return $('[data-tab="ground"]').click();
+      hit.classList.add('flash');
+      setTimeout(() => hit.classList.remove('flash'), 2500);
+    };
 
     const action = steps ? steps[index].action : null;
     $('[data-a="connect"]').disabled = action !== 'connect';
@@ -239,6 +351,7 @@
 
   function show() {
     clearTimeout(timer);
+    hit.classList.remove('flash');
     const step = steps[index];
     img.src = url(step.img);
     steps.slice(index + 1, index + 4).forEach((s) => { new Image().src = url(s.img); });
@@ -264,6 +377,7 @@
         locked = false;
         status.textContent = '';
         hit.hidden = false;
+        render();
       }, step.secs * 1000);
     }
 
@@ -302,6 +416,7 @@
   function reset() {
     clearTimeout(timer);
     route = steps = shutdownType = null;
+    openInfo.clear();
     index = 0;
     img.src = url('00');
     hit.hidden = true;
@@ -317,11 +432,7 @@
       const a = b.dataset.a;
       if (a === 'close') win.hidden = true;
       else if (a === 'reset') reset();
-      else if (a === 'panel') {
-        main.hidden = !main.hidden;
-        win.classList.toggle('wide', !main.hidden);
-        b.textContent = (main.hidden ? 'OPEN' : 'CLOSE') + ' 737 OVERHEAD';
-      } else if (steps && steps[index].action === a) next();
+      else if (steps && steps[index].action === a) next();
     };
   });
   win.querySelectorAll('[data-tab]').forEach((b) => {
