@@ -44,6 +44,7 @@ Some steps take a little while (APU start, IRS alignment, engine start). The pan
 
 ## Credits
 
-Made by [TurboTraktor24](https://github.com/TurboTraktor24). 
+Made by [TurboTraktor24](https://github.com/TurboTraktor24).
+        @TT24 Aviation
 
 This is a fan project and is not affiliated with Boeing or GeoFS.
